@@ -470,6 +470,32 @@ class NavigationController(
 
     val current by derivedStateOf { _stack.last() }
 
+    /**
+     * 目前仍存活的项们
+     */
+    fun alive() : List<StackEntry> {
+        val result = mutableListOf<StackEntry>()
+        for (i in 0 until _stack.size-1) {
+            if(_stack[i+1].keepPreviousAlive) {
+                result.add(_stack[i])
+            }
+        }
+        result.add(_stack.last())
+        return result.toList()
+    }
+
+    val alive: List<StackEntry> get() {
+        val result = mutableListOf<StackEntry>()
+        for (i in 0 until _stack.size-1) {
+            if(_stack[i+1].keepPreviousAlive) {
+                result.add(_stack[i])
+            }
+        }
+        result.add(_stack.last())
+        return result.toList()
+    }
+
+
     fun previousIsAlive() = current().keepPreviousAlive
 
     val previousIsAlive by derivedStateOf { _stack.last().keepPreviousAlive }

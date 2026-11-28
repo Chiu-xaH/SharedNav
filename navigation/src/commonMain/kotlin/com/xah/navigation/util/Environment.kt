@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.xah.navigation.controller.NavigationController
 import com.xah.navigation.model.dest.Dependencies
+import com.xah.navigation.model.dest.StackEntry
 
 // 根导航
 val LocalNavControllerSafely = staticCompositionLocalOf<NavigationController?> {
@@ -28,4 +29,8 @@ fun rememberNavDependencies(
     return remember(keys) {
         Dependencies().apply(builder)
     }
+}
+
+val LocalNavStackEntry = compositionLocalOf<StackEntry?> {
+    null
 }

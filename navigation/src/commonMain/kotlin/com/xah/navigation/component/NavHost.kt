@@ -35,6 +35,7 @@ import com.xah.navigation.util.DefaultBackHandler
 import com.xah.navigation.util.LocalNavController
 import com.xah.navigation.util.LocalNavControllerSafely
 import com.xah.navigation.util.LocalNavDependencies
+import com.xah.navigation.util.LocalNavStackEntry
 import kotlin.collections.associateBy
 
 @Composable
@@ -349,11 +350,15 @@ private fun NavHost(
                     // 动画过程中且为前景
                     val inTransiting = (transitionEntry?.type == ActionType.POP && isFrom && navController.isTransitioning) || (transitionEntry?.type == ActionType.PUSH && isTo)
 
-                    if(enableSplashScreen && inTransiting && !navController.inPredictive) {
-                        // SplashScreen
-                        entry.destination.PlaceHolder!!.invoke()
-                    } else {
-                        entry.destination.Content()
+                    CompositionLocalProvider(
+                        LocalNavStackEntry provides entry
+                    ) {
+                        if(enableSplashScreen && inTransiting && !navController.inPredictive) {
+                            // SplashScreen
+                            entry.destination.PlaceHolder!!.invoke()
+                        } else {
+                            entry.destination.Content()
+                        }
                     }
                 }
             }
