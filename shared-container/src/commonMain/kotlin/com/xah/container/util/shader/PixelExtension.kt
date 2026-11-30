@@ -152,3 +152,19 @@ private const val VERTICAL_SHADER_CODE = """
         return content.eval(coord);
     }
 """
+
+const val PIXEL_SHADER_CODE = """
+    uniform shader content;
+    uniform float2 size;
+
+    half4 main(float2 coord) {
+        float y = clamp(coord.y, 0.0, size.y);
+        float t = y / size.y;
+        float sourceY = size.y * t;
+
+        float sourceX = clamp(coord.x, 0.5, size.x - 0.5);
+        sourceY = clamp(sourceY, 0.5, size.y - 0.5);
+
+        return content.eval(float2(sourceX, sourceY));
+    }
+"""
