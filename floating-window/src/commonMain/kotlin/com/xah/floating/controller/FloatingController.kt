@@ -119,7 +119,7 @@ class FloatingController(
         return null
     }
 
-    suspend fun awaitRunning() = snapshotFlow { isRunning }.filter { !it }.first()
+    suspend fun awaitRunning() = snapshotFlow { isRunning || sharedRegistry?.isRunning == true || sharedRegistry?.isWaitingFrame == true }.filter { !it }.first()
 
     val isRunning: Boolean by derivedStateOf { _stack.isNotEmpty() }
 
