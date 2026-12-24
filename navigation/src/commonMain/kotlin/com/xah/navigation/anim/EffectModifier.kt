@@ -2,20 +2,33 @@ package com.xah.navigation.anim
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.paint
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import com.sharednav.common.modifier.mask
 import com.sharednav.common.modifier.scaleMirror
+import com.xah.navigation.model.action.ActionType
 import com.xah.navigation.model.anim.effect.PageEffectFrame
 import com.xah.navigation.model.anim.effect.sub.BgEffectBackground
 import com.xah.navigation.model.anim.effect.sub.Roll
 import com.xah.navigation.model.anim.effect.sub.RollShape
+import com.xah.navigation.util.LocalNavController
+import kotlin.math.roundToInt
 
 private fun Modifier.mask(effect: PageEffectFrame) : Modifier = composed {
     this.mask(
@@ -27,16 +40,103 @@ private fun Modifier.mask(effect: PageEffectFrame) : Modifier = composed {
     )
 }
 
-private fun Modifier.blur(enableBlur : Boolean,effect : PageEffectFrame) : Modifier {
-    return if(enableBlur) {
-        this.blur(effect.blur)
+@Composable
+private fun Modifier.blur(effect : PageEffectFrame) : Modifier = composed {
+    val navController = LocalNavController.current
+    val enableBlur = navController.enableBlur
+    val samplingRate = navController.blurSamplingRate
+    return@composed if(enableBlur) {
+        if(samplingRate <= 0f || samplingRate >= 1f) {
+            this.blur(effect.blur)
+        } else {
+            this.lowerBlur(effect.blur,samplingRate)
+        }
     } else {
         this
     }
 }
 
-private fun Modifier.innerBlur(enableBlur : Boolean,effect : PageEffectFrame) : Modifier {
-    return if(enableBlur) {
+// TODO:fadeRadiusDp按理说应该自动计算
+// 代价:观感不细腻
+@Composable
+private fun Modifier.lowerBlur(
+    radius: Dp,
+    samplingRate : Float
+): Modifier {
+    if(radius.value <= 0f) {
+        return this
+    }
+    val fullLayer = rememberGraphicsLayer()
+    val halfLayer = rememberGraphicsLayer()
+    val navController = LocalNavController.current
+    return this.drawWithContent {
+            val blurRadius = radius.toPx()
+            // 模糊半径低于该值时将samplingRate设置为1f
+            val fadeRadiusDp =  if(navController.transitionEntry?.type == ActionType.POP) {
+                1f
+            } else {
+                0f
+            }
+            if(blurRadius <= 0f) {
+                drawContent()
+                return@drawWithContent
+            }
+
+            // 实时录制当前页面（含内外层变换），每帧更新。
+            fullLayer.record {
+                this@drawWithContent.drawContent()
+            }
+
+            val sharp = if(radius.value >= fadeRadiusDp) {
+                0f
+            } else {
+                (1f - radius.value / fadeRadiusDp).coerceIn(0f, 1f)
+            }
+            // 模糊半径进入淡出区间后改用全分辨率，避免最后一帧从半分辨率切回原生绘制。
+            val renderScale = if(radius.value < fadeRadiusDp) {
+                1f
+            } else {
+                samplingRate
+            }
+            if(sharp >= 1f) {
+                drawLayer(fullLayer)
+                return@drawWithContent
+            }
+            if(sharp > 0f) {
+                drawLayer(fullLayer)
+            }
+
+            val halfWidth = (size.width * renderScale).roundToInt().coerceAtLeast(1)
+            val halfHeight = (size.height * renderScale).roundToInt().coerceAtLeast(1)
+            halfLayer.record(this@drawWithContent, layoutDirection, IntSize(halfWidth, halfHeight)) {
+                withTransform({
+                    scale(renderScale, renderScale, pivot = Offset.Zero)
+                }) {
+                    drawLayer(fullLayer)
+                }
+            }
+            halfLayer.renderEffect = BlurEffect(
+                blurRadius * renderScale,
+                blurRadius * renderScale,
+                TileMode.Clamp
+            )
+            if(sharp > 0f) {
+                halfLayer.alpha = 1f - sharp
+            }
+            withTransform({
+                scale(1f / renderScale, 1f / renderScale, pivot = Offset.Zero)
+            }) {
+                drawLayer(halfLayer)
+            }
+            if(sharp > 0f) {
+                halfLayer.alpha = 1f
+            }
+        }
+}
+
+private fun Modifier.innerBlur(effect : PageEffectFrame) : Modifier = composed {
+    val enableBlur = LocalNavController.current.enableBlur
+    return@composed if(enableBlur) {
         this.blur(effect.innerBlur)
     } else {
         this
@@ -51,9 +151,9 @@ private fun Modifier.scale(
     return this.scaleMirror(effect.scale,enableShader)
 }
 
+@Composable
 internal fun Modifier.backgroundEffect(
     enableShader : Boolean,
-    enableBlur : Boolean,
     background : BgEffectBackground?,
     effect: PageEffectFrame
 ) : Modifier = this
@@ -77,7 +177,7 @@ internal fun Modifier.backgroundEffect(
     // 压暗
     .mask(effect)
     // 模糊
-    .blur(enableBlur,effect)
+    .blur(effect)
     .graphicsLayer {
         // 透明度
         alpha = effect.alpha
@@ -97,13 +197,13 @@ internal fun Modifier.backgroundEffect(
     // 圆角
     .clip(effect.corner)
 
+@Composable
 internal fun Modifier.foregroundEffect(
-    enableBlur : Boolean,
     enableShader: Boolean,
     effect: PageEffectFrame,
 ) : Modifier = this
     // 模糊
-    .blur(enableBlur,effect)
+    .blur(effect)
     .graphicsLayer {
         // 形状裁剪
         clip = true
@@ -144,11 +244,10 @@ internal fun Modifier.foregroundEffect(
     .mask(effect)
 
 internal fun Modifier.innerEffect(
-    enableBlur : Boolean,
     enableShader: Boolean,
     effect: PageEffectFrame,
 ) : Modifier = this
     // 模糊
-    .innerBlur(enableBlur,effect)
+    .innerBlur(effect)
 
 typealias CustomEffectModifier = (progress: Float) -> Modifier

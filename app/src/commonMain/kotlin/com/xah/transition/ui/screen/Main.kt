@@ -205,6 +205,9 @@ private fun Main(
     )
     GlobalShaderStateInit()
 
+    LaunchedEffect(Unit) {
+        navigationController.transitionLevel = EffectLevel.HIGH
+    }
     val inHomeDest = navigationController.currentDestination == navigationController.startDestination || navigationController.transitionEntry?.to?.destination == navigationController.startDestination || navigationController.transitionEntry?.from?.destination == navigationController.startDestination
     val displayWallpaper = GlobalUiStateHolder.imageBitmap != null
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1012,6 +1015,31 @@ fun HomeScreen() {
                                     registry.enforceContainerFilledStrategy = item.first
                                 },
                             )
+                        }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Surface(
+                            color = cardNormalColor(),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.padding(CARD_NORMAL_DP*2)
+                        ) {
+                            Column {
+                                TransplantListItem(
+                                    headlineContent = {
+                                        Text("模糊特效采样率 x${navController.blurSamplingRate}")
+                                    },
+                                )
+                                CustomSlider(
+                                    value = navController.blurSamplingRate,
+                                    onValueChange = {
+                                        navController.blurSamplingRate = it
+                                    },
+                                    modifier = Modifier.padding(bottom = APP_HORIZONTAL_DP),
+                                    valueRange = 0f..1f,
+                                    showProcessText = true,
+                                    processText = navController.blurSamplingRate.toString()
+                                )
+                            }
                         }
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {

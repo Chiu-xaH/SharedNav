@@ -176,7 +176,6 @@ private fun NavHost(
             .distincted()
 
         val level = navController.transitionLevel
-        val enableBlur = navController.enableBlur
         val enableShader = navController.enableShader
 
         @Composable
@@ -232,7 +231,6 @@ private fun NavHost(
                                         // 背景
                                         return@let it.backgroundEffect(
                                             enableMirrorForBg,
-                                            enableBlur,
                                             backgroundColor,
                                             backgroundEffect
                                         )
@@ -241,7 +239,6 @@ private fun NavHost(
                                         // 目标屏幕
                                         if(!registry.isRunning) {
                                             return@let it.foregroundEffect(
-                                                enableBlur,
                                                 enableMirrorForFg,
                                                 foregroundEffect,
                                             )
@@ -253,7 +250,6 @@ private fun NavHost(
                                         // 背景
                                         return@let it.backgroundEffect(
                                             enableMirrorForBg,
-                                            enableBlur,
                                             backgroundColor,
                                             backgroundEffect
                                         )
@@ -262,7 +258,6 @@ private fun NavHost(
                                         // 退出屏幕
                                         if(!registry.isRunning) {
                                             return@let it.foregroundEffect(
-                                                enableBlur,
                                                 enableMirrorForFg,
                                                 foregroundEffect,
                                             )
@@ -274,7 +269,6 @@ private fun NavHost(
                             // 仍生效背景效果
                             return@let it.backgroundEffect(
                                 enableMirrorForBg,
-                                enableBlur,
                                 backgroundColor,
                                 backgroundEffect
                             )
@@ -297,7 +291,6 @@ private fun NavHost(
                                             // 背景
                                             return@let it.innerEffect(
                                                 enableMirrorForBg,
-                                                enableBlur,
                                                 backgroundEffect
                                             )
                                         }
@@ -305,7 +298,6 @@ private fun NavHost(
                                             // 目标屏幕
                                             if(!registry.isRunning) {
                                                 return@let it.innerEffect(
-                                                    enableBlur,
                                                     enableMirrorForFg,
                                                     foregroundEffect,
                                                 )
@@ -317,7 +309,6 @@ private fun NavHost(
                                             // 背景
                                             return@let it.innerEffect(
                                                 enableMirrorForBg,
-                                                enableBlur,
                                                 backgroundEffect
                                             )
                                         }
@@ -325,7 +316,6 @@ private fun NavHost(
                                             // 退出屏幕
                                             if(!registry.isRunning) {
                                                 return@let it.innerEffect(
-                                                    enableBlur,
                                                     enableMirrorForFg,
                                                     foregroundEffect,
                                                 )
@@ -337,7 +327,6 @@ private fun NavHost(
                                 // 仍生效背景效果
                                 return@let it.innerEffect(
                                     enableMirrorForBg,
-                                    enableBlur,
                                     backgroundEffect
                                 )
                             }

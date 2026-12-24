@@ -60,7 +60,7 @@ class NavigationController(
     var isTransitioning by mutableStateOf(false)
         private set
 
-    var transitionLevel by mutableStateOf(EffectLevel.HIGH)
+    var transitionLevel by mutableStateOf(EffectLevel.MEDIUM)
     var levelNoneTransitionEffect by mutableStateOf(DefaultLevelNoneTransitionEffect)
     var defaultTransitionEffect by mutableStateOf(sharedTransitionEffect)
 
@@ -71,6 +71,11 @@ class NavigationController(
      * 允许Destination.PlaceHolder生效，如果Destination.enforcePlaceHolder为true则不受enableSplashScreen限制
      */
     var enableSplashScreen by mutableStateOf(false)
+
+    /**
+     * 模糊采样率 (0,1],超出区间的值均按1f算.即不降低采样,越低越流畅但画面闪烁越明显.推荐几个值:推荐0.5,基本看不出闪烁,又比1f流畅一些
+     */
+    var blurSamplingRate by mutableStateOf(1f)
 
     /**
      * TODO 暂未上线 没写完
