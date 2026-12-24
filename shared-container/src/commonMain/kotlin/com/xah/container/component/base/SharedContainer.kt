@@ -116,8 +116,9 @@ private fun Modifier.sharedContainer(
     fun Modifier.recordLayerAndAlpha() : Modifier = this
         .let { sub ->
             if(useCopy) {
-                val progressOfAlpha = (state.animation.value * registry.speedUpRadioAlpha).coerceIn(0f,1f)
-                sub.graphicsLayer(alpha = progressOfAlpha)
+                sub.graphicsLayer {
+                    alpha = (state.animation.value * registry.speedUpRadioAlpha).coerceIn(0f,1f)
+                }
             } else {
                 sub
             }
