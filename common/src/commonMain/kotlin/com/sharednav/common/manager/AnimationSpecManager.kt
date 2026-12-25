@@ -2,7 +2,9 @@ package com.sharednav.common.manager
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.sharednav.common.modifier.ScaleMirrorLowerStrategy
 import kotlin.math.roundToInt
 
 /**
@@ -17,4 +19,6 @@ object AnimationSpecManager {
 
     fun getSharedTween() = getTween(DEFAULT_SHARED_SPEC)
     fun getTween(tween : Int) = (speedRadio * tween).roundToInt()
+
+    var scaleMirrorLowerStrategy by mutableStateOf(ScaleMirrorLowerStrategy.LAYERS)
 }
