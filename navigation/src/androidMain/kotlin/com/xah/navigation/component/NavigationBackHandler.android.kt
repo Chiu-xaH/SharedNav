@@ -3,8 +3,6 @@ package com.xah.navigation.component
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import com.sharednav.common.helper.EnableHelper
 import com.sharednav.common.kmp.LocalPlatformContext
@@ -17,7 +15,6 @@ import kotlin.coroutines.cancellation.CancellationException
 actual fun NavigationBackHandler() {
     val navController = LocalNavControllerSafely.current ?: return
     val canPop = navController.canPop()
-    val context = LocalPlatformContext()
 
     if(navController.enablePredictiveBack && EnableHelper.canPredictedGesture) {
         PredictiveBackHandler(enabled = canPop) { backEvents ->
@@ -25,24 +22,24 @@ actual fun NavigationBackHandler() {
             try {
                 val transiting = navController.isTransitioning
                 if(!transiting) {
-                    state = navController.startPredictiveBackShared()
+                    state = navController.startPredictivePop()
                     LogUtil.debug("startPredictiveBack")
                 }
                 backEvents.collect { backEvent ->
                     if(!transiting) {
                         val progress = backEvent.progress
-                        navController.updatePredictiveBackShared(progress, Offset.Zero,state)
+                        navController.updatePredictivePop(progress, Offset.Zero,state)
                         LogUtil.debug("updatePredictiveBack $progress")
                     }
                 }
                 if(transiting) {
                     navController.pop()
                 } else {
-                    navController.confirmPredictiveBackShared(state)
+                    navController.confirmPredictivePop(state)
                     LogUtil.debug("confirmPredictiveBack")
                 }
             } catch (e: CancellationException) {
-                navController.cancelPredictiveBackShared(state)
+                navController.cancelPredictivePop(state)
                 LogUtil.debug("cancelPredictiveBack")
                 throw e
             }

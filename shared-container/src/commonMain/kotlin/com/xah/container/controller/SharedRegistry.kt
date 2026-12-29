@@ -354,22 +354,37 @@ class SharedRegistry(
         return state
     }
 
-    suspend fun startPredictiveBack(
+    suspend fun startPredictivePop(
         key: String,
         onSwap: () -> Unit
+    ) = startPredictive(key,onSwap,false)
+
+    suspend fun startPredictivePush(
+        key: String,
+        onSwap: () -> Unit
+    ) = startPredictive(key,onSwap,true)
+
+    private suspend fun startPredictive(
+        key: String,
+        onSwap: () -> Unit,
+        isPush: Boolean
     ) : SharedContainerState? {
         if(!enablePredictiveBack) {
             return null
         }
         val state = findState(key,onSwap) ?: return null
-        snap(state,false)
+        snap(state,isPush)
         // 开始标识位
         resetOffset(state)
-        state.currentState = StatePause.TRANSITING_TO_CONTAINER
+        state.currentState = if(isPush) {
+            StatePause.TRANSITING_TO_CONTENT
+        } else {
+            StatePause.TRANSITING_TO_CONTAINER
+        }
         return state
     }
 
-    suspend fun updatePredictiveBack(
+    suspend fun updatePredictive(
         progress: Float,
         offset: Offset,
         state: SharedContainerState,
@@ -382,8 +397,14 @@ class SharedRegistry(
         state.animation.snapTo(progress)
     }
 
+    suspend fun confirmPredictivePush(
+        state: SharedContainerState,
+        onAnimatedFinished : (suspend () -> Unit)? = null,
+    ) {
+        // TODO 涉及跟手Offset，暂定
+    }
 
-    suspend fun confirmPredictiveBack(
+    suspend fun confirmPredictivePop(
         state: SharedContainerState,
         onAnimatedFinished : (suspend () -> Unit)? = null,
     ) {
@@ -399,7 +420,14 @@ class SharedRegistry(
         state.currentState = StatePause.CONTAINER
     }
 
-    suspend fun cancelPredictiveBack(
+    suspend fun cancelPredictivePush(
+        state: SharedContainerState,
+        onAnimatedFinished: (suspend () -> Unit)? = null,
+    ) {
+        // TODO 涉及跟手Offset，暂定
+    }
+
+    suspend fun cancelPredictivePop(
         state: SharedContainerState,
         onAnimatedFinished: (suspend () -> Unit)? = null,
     ) = coroutineScope {
@@ -412,7 +440,6 @@ class SharedRegistry(
         val job1 = launch {
             resetOffsetSmoothly(state)
         }
-
         val job2 = launch {
             state.animation.animateTo(
                 1f,
@@ -421,9 +448,7 @@ class SharedRegistry(
         }
 
         joinAll(job1, job2)
-
         onAnimatedFinished?.invoke()
-
         state.containerRect = null
         // 结束标志位
         state.currentState = StatePause.CONTENT

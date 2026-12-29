@@ -392,25 +392,12 @@ class NavigationController(
     /**
      * @param destination 目标页面
      * @param launchMode 启动模式。默认为栈顶复用
-     */
-    fun push(
-        destination: Destination,
-        launchMode: LaunchMode = LaunchMode.Push(),
-    ) = push(
-        destination,
-        launchMode,
-        defaultTransitionEffect
-    )
-
-    /**
-     * @param destination 目标页面
-     * @param launchMode 启动模式。默认为栈顶复用
      * @param effect 转场动效。当effectLevel为NONE时，强制使用levelNoneTransitionEffect，传参无效。当可容器共享时，强制使用sharedTransitionEffect，传参无效；
      */
     fun push(
         destination: Destination,
         launchMode: LaunchMode = LaunchMode.Push(),
-        effect: TransitionEffect
+        effect: TransitionEffect = defaultTransitionEffect
     ) {
         if(
             canShared() &&
@@ -582,29 +569,20 @@ class NavigationController(
         createAndPush(destination,effect)
     }
 
-    suspend fun startPredictiveBackShared() : SharedContainerState? {
+    suspend fun startPredictivePop() : SharedContainerState? {
         if(canShared()) {
-            return sharedRegistry!!.startPredictiveBack(
+            return sharedRegistry!!.startPredictivePop(
                 current().destination.key,
             ) {
-                startPredictiveBack()
+                _startPredictivePop()
             }
         } else {
-            startPredictiveBack()
+            _startPredictivePop()
             return null
         }
     }
 
-    fun startPredictiveBackSharedAsync(
-        onResult: (SharedContainerState?) -> Unit
-    ) {
-        scope.launch {
-            val result = startPredictiveBackShared()
-            onResult(result)
-        }
-    }
-
-    private fun startPredictiveBack() {
+    private fun _startPredictivePop() {
         scope.launch {
             if(!canPop()) {
                 return@launch
@@ -633,22 +611,22 @@ class NavigationController(
         return offset * scale
     }
 
-    fun updatePredictiveBackShared(
+    fun updatePredictivePop(
         progress: Float,
         offset: Offset,
         state : SharedContainerState?
     ) {
         scope.launch {
             val canShared = state != null && canShared()
-            val easedContainer = getPredictiveMaxValue(progress)
+            val easedContainer = getPredictivePopMaxValue(progress)
 
             if(canShared) {
                 launch {
-                    sharedRegistry!!.updatePredictiveBack(easedContainer, dampOffset(offset), state)
+                    sharedRegistry!!.updatePredictive(easedContainer, dampOffset(offset), state)
                 }
             }
             launch {
-                updatePredictiveBack(
+                updatePredictive(
                     // 有容器的时候背景不动
 //                    if(enablePredictiveBackBackgroundFollow) easedContainer else 1f
                     if(canShared) {
@@ -661,7 +639,7 @@ class NavigationController(
         }
     }
 
-    fun getPredictiveMaxValue(
+    fun getPredictivePopMaxValue(
         progress : Float
     ) : Float {
         val minValue = current().transitionMode.predictiveMinValue
@@ -669,7 +647,7 @@ class NavigationController(
         return easedContainer
     }
 
-    private fun updatePredictiveBack(
+    private fun updatePredictive(
         progress: Float,
     ) {
         scope.launch {
@@ -677,8 +655,7 @@ class NavigationController(
         }
     }
 
-
-    private fun confirmPredictiveBack() {
+    private fun confirmPredictivePop() {
         scope.launch {
             inPredictive = false
             transitionProgress.animateTo(0f, getAnimation())
@@ -687,23 +664,23 @@ class NavigationController(
         }
     }
 
-    fun confirmPredictiveBackShared(
+    fun confirmPredictivePop(
         state : SharedContainerState?
     ) {
         val canShared = state != null && canShared()
         scope.launch {
             if(canShared) {
                 launch {
-                    sharedRegistry!!.confirmPredictiveBack(state) {
+                    sharedRegistry!!.confirmPredictivePop(state) {
                         awaitTransition()
                     }
                 }
             }
-            launch { confirmPredictiveBack() }
+            launch { confirmPredictivePop() }
         }
     }
 
-    private fun cancelPredictiveBack() {
+    private fun cancelPredictivePop() {
         scope.launch {
             transitionProgress.animateTo(1f, PredictiveUtil.cancelAnimation())
             resetTransitionState()
@@ -711,21 +688,103 @@ class NavigationController(
         }
     }
 
-    fun cancelPredictiveBackShared(
+    fun cancelPredictivePop(
         state : SharedContainerState?
     ) {
         val canShared = state != null && canShared()
         scope.launch {
             if(canShared) {
                 launch {
-                    sharedRegistry!!.cancelPredictiveBack(state) {
+                    sharedRegistry!!.cancelPredictivePop(state) {
                         awaitTransition()
                     }
                 }
             }
-            launch { cancelPredictiveBack() }
+            launch { cancelPredictivePop() }
         }
     }
+
+    internal suspend fun startPredictivePush(
+        destination: Destination,
+        launchMode: LaunchMode = LaunchMode.Push(),
+        effect: TransitionEffect = defaultTransitionEffect
+    ) : SharedContainerState? {
+        if(canShared()) {
+            return sharedRegistry!!.startPredictivePush(
+                current().destination.key,
+            ) {
+                _startPredictivePush(destination,launchMode,effect)
+            }
+        } else {
+            _startPredictivePush(destination,launchMode,effect)
+            return null
+        }
+    }
+
+    private fun _startPredictivePush(
+        destination: Destination,
+        launchMode: LaunchMode = LaunchMode.Push(),
+        effect: TransitionEffect = defaultTransitionEffect
+    ) {
+        scope.launch {
+            // TODO
+        }
+    }
+
+    internal fun confirmPredictivePush(
+        state : SharedContainerState?
+    ) {
+        val canShared = state != null && canShared()
+        scope.launch {
+            if(canShared) {
+                launch {
+                    sharedRegistry!!.confirmPredictivePush(state) {
+                        awaitTransition()
+                    }
+                }
+            }
+            launch { confirmPredictivePush() }
+        }
+    }
+
+    private fun confirmPredictivePush() {
+        scope.launch {
+            // TODO
+        }
+    }
+
+    internal fun cancelPredictivePush(
+        state : SharedContainerState?
+    ) {
+        val canShared = state != null && canShared()
+        scope.launch {
+            if(canShared) {
+                launch {
+                    sharedRegistry!!.cancelPredictivePush(state) {
+                        awaitTransition()
+                    }
+                }
+            }
+            launch { cancelPredictivePush() }
+        }
+    }
+
+    private fun cancelPredictivePush() {
+        scope.launch {
+            // TODO
+        }
+    }
+
+    internal fun updatePredictivePush(
+        progress: Float,
+        offset: Offset,
+        state : SharedContainerState?
+    ) {
+        scope.launch {
+            // TODO
+        }
+    }
+
 
     /**
      * 为保证界面创建的时候，isTransitioning马上为true，完成后置为false，供开发者监听

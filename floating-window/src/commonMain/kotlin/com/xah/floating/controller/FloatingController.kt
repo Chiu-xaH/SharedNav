@@ -130,7 +130,9 @@ class FloatingController(
 
     suspend fun startPredictiveBackShared() : SharedContainerState? {
         val registry = sharedRegistry
-        return stack.last().window.key?.let { registry?.startPredictiveBack(it) {} }
+        return stack.last().window.key?.let {
+            registry?.startPredictivePop(it) {}
+        }
     }
 
 
@@ -147,7 +149,7 @@ class FloatingController(
 
             if (!noneShared) {
                 launch {
-                    registry.updatePredictiveBack(easedContainer, offset, state)
+                    registry.updatePredictive(easedContainer, offset, state)
                 }
             }
         }
@@ -160,7 +162,7 @@ class FloatingController(
             val registry = sharedRegistry
             if (!(registry == null || state == null)) {
                 launch {
-                    registry.confirmPredictiveBack(state)
+                    registry.confirmPredictivePop(state)
                 }
             }
             launch { popInternal() }
@@ -174,7 +176,7 @@ class FloatingController(
             val registry = sharedRegistry
             if (!(registry == null || state == null)) {
                 launch {
-                    registry.cancelPredictiveBack(state)
+                    registry.cancelPredictivePop(state)
                 }
             }
         }
