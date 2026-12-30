@@ -1,8 +1,10 @@
 package com.xah.transition.ui.screen
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +70,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -80,6 +83,7 @@ import com.sharednav.common.helper.EnableHelper
 import com.sharednav.common.helper.NoneRoundShape
 import com.sharednav.common.helper.ScreenCornerHelper
 import com.sharednav.common.manager.AnimationSpecManager
+import com.sharednav.common.util.LogUtil
 import com.xah.container.component.base.SharedContainer
 import com.xah.container.component.base.sharedContainer
 import com.xah.container.model.ContainerFilledStrategy
@@ -146,6 +150,7 @@ import com.xah.transition.util.Starter
 import com.xah.transition.util.ToastUtil
 import com.xah.transition.util.roundOffString
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -1731,11 +1736,46 @@ fun ControlCenterScreen() {
             Box(
                 Modifier
                     .matchParentSize()
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    ) {
-                        navController.pop()
+                    .pointerInput(Unit) {
+                        var accumulated = 0f
+                        var started = false
+                        var endedUp = false
+
+                        fun reset() {
+                            accumulated = 0f
+                            started = false
+                        }
+
+                        detectVerticalDragGestures(
+                            onDragStart = { reset() },
+                            onDragEnd = {
+                                if (started) {
+                                    if (endedUp) {
+                                        navController.confirmPredictivePop(null)
+                                    } else {
+                                        navController.cancelPredictivePop(null)
+                                    }
+                                }
+                                reset()
+                            },
+                            onDragCancel = { }
+                        ) { _, dragAmount ->
+                            if (dragAmount < 0f) {
+                                endedUp = true
+                                accumulated += -dragAmount
+                                if (!started && accumulated >= threshold) {
+                                    started = true
+                                    navController.startPredictivePopOnly(false)
+                                }
+                            } else if (dragAmount > 0f) {
+                                endedUp = false
+                                accumulated = (accumulated - dragAmount).coerceAtLeast(0f)
+                            }
+                            if (started) {
+                                val progress = FastOutSlowInEasing.transform((accumulated / 1000).coerceIn(0f, 1f))
+                                navController.updatePredictivePop(progress,Offset.Zero,null)
+                            }
+                        }
                     }
             )
             LazyColumn(

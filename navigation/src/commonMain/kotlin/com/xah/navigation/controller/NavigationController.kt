@@ -96,6 +96,7 @@ class NavigationController(
     private fun pushAnimationWithShared() = tween<Float>(AnimationSpecManager.getSharedTween())
 
     internal var inPredictive by mutableStateOf(false)
+    internal var enablePredictiveMinValue by mutableStateOf(true)
 
     private fun getAnimation() =
         if(transitionLevel != EffectLevel.NONE && sharedRegistry?.isRunning == true) {
@@ -569,20 +570,27 @@ class NavigationController(
         createAndPush(destination,effect)
     }
 
-    suspend fun startPredictivePop() : SharedContainerState? {
+    suspend fun startPredictivePop(
+        enablePredictiveMinValue : Boolean = true
+    ) : SharedContainerState? {
         if(canShared()) {
             return sharedRegistry!!.startPredictivePop(
                 current().destination.key,
             ) {
-                _startPredictivePop()
+                startPredictivePopOnly(enablePredictiveMinValue)
             }
         } else {
-            _startPredictivePop()
+            startPredictivePopOnly(enablePredictiveMinValue)
             return null
         }
     }
 
-    private fun _startPredictivePop() {
+    /**
+     * 不带容器共享
+     */
+    fun startPredictivePopOnly(
+        enableMinValue : Boolean
+    ) {
         scope.launch {
             if(!canPop()) {
                 return@launch
@@ -596,6 +604,7 @@ class NavigationController(
                 to = to,
                 effect = from.transitionMode
             )
+            enablePredictiveMinValue = enableMinValue
             inPredictive = true
             isTransitioning = true
         }
@@ -642,7 +651,11 @@ class NavigationController(
     fun getPredictivePopMaxValue(
         progress : Float
     ) : Float {
-        val minValue = current().transitionMode.predictiveMinValue
+        val minValue = if(enablePredictiveMinValue) {
+            current().transitionMode.predictiveMinValue
+        } else {
+            0f
+        }
         val easedContainer = 1f - ((1f - minValue) * progress.pow(0.5f))
         return easedContainer
     }
