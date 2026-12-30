@@ -5,7 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,9 +82,7 @@ import com.sharednav.common.helper.EnableHelper
 import com.sharednav.common.helper.NoneRoundShape
 import com.sharednav.common.helper.ScreenCornerHelper
 import com.sharednav.common.manager.AnimationSpecManager
-import com.sharednav.common.util.LogUtil
 import com.xah.container.component.base.SharedContainer
-import com.xah.container.component.base.sharedContainer
 import com.xah.container.model.ContainerFilledStrategy
 import com.xah.container.model.TiltEffect
 import com.xah.container.util.LocalSharedRegistry
@@ -150,7 +147,6 @@ import com.xah.transition.util.Starter
 import com.xah.transition.util.ToastUtil
 import com.xah.transition.util.roundOffString
 import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -1646,39 +1642,9 @@ fun ControlCenterScreen() {
     val stack = navController.stack.reversed().drop(1)
     val contentColor = MaterialTheme.colorScheme.onSurface
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    val threshold = remember { 120f }
+    val threshold = remember { 0f }
     val listState = rememberLazyListState()
     var overscroll by remember { mutableFloatStateOf(0f) }
-    val listNestedScrollConnection = remember(navController) {
-        object : NestedScrollConnection {
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                val layoutInfo = listState.layoutInfo
-                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()
-
-                val atBottom =
-                    lastVisible != null &&
-                            lastVisible.index == layoutInfo.totalItemsCount - 1 &&
-                            lastVisible.offset + lastVisible.size <= layoutInfo.viewportEndOffset
-
-                if (atBottom && available.y < 0) {
-                    overscroll += -available.y
-                    if (overscroll >= threshold) {
-                        overscroll = 0f
-                        navController.pop()
-                    }
-                } else {
-                    overscroll = 0f
-                }
-
-                return Offset.Zero
-            }
-        }
-    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -1758,7 +1724,10 @@ fun ControlCenterScreen() {
                                 }
                                 reset()
                             },
-                            onDragCancel = { }
+                            onDragCancel = {
+                                navController.cancelPredictivePop(null)
+                                reset()
+                            }
                         ) { _, dragAmount ->
                             if (dragAmount < 0f) {
                                 endedUp = true

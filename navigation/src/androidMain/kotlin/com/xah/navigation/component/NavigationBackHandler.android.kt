@@ -5,7 +5,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import com.sharednav.common.helper.EnableHelper
-import com.sharednav.common.kmp.LocalPlatformContext
 import com.sharednav.common.util.LogUtil
 import com.xah.container.model.SharedContainerState
 import com.xah.navigation.util.LocalNavControllerSafely

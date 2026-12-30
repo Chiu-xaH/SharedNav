@@ -1,8 +1,10 @@
 package com.xah.transition.ui.component
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +47,7 @@ import com.xah.transition.ui.style.effect.ControlCenterTransitionEffect
 import com.sharednav.common.kmp.LocalPlatformActivity
 import com.xah.transition.ui.screen.nav.destination.base.NavDestination
 import com.sharednav.common.kmp.PlatformActivity
+import com.sharednav.common.util.LogUtil
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import sharednav.app.generated.resources.Res
@@ -141,11 +145,13 @@ fun TopBarNavigationIcon(
     val enabled = navController.canPop()
     var downDrag by remember { mutableFloatStateOf(0f) }
     var rightDrag by remember { mutableFloatStateOf(0f) }
+    val threshold = remember { 0f }
 
     Box(
         modifier = modifier
             .padding(horizontal = CARD_NORMAL_DP/2)
             .clip(CircleShape)
+            /*
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDrag = { _, dragAmount ->
@@ -191,6 +197,56 @@ fun TopBarNavigationIcon(
                         rightDrag = 0f
                     }
                 )
+            }
+             */
+            .pointerInput(Unit) {
+                var accumulated = 0f
+                var started = false
+                var endedUp = false
+
+                fun reset() {
+                    accumulated = 0f
+                    started = false
+                }
+
+                detectVerticalDragGestures(
+                    onDragStart = { reset() },
+                    onDragEnd = {
+                        if (started) {
+                            if (endedUp) {
+                                navController.confirmPredictivePush(null)
+                            } else {
+                                navController.cancelPredictivePush(null)
+                            }
+                        }
+                        reset()
+                    },
+                    onDragCancel = {
+                        navController.cancelPredictivePush(null)
+                        reset()
+                    }
+                ) { _, dragAmount ->
+                    if (dragAmount > 0f) {
+                        endedUp = true
+                        accumulated += dragAmount
+                        if (!started && accumulated >= threshold) {
+                            started = true
+                            navController.startPredictivePushOnly(
+                                destination = ControlCenterDestination,
+                                effect = ControlCenterTransitionEffect(compositeOverColor = surfaceColor),
+                                launchMode = LaunchMode.Push(keepPreviousAlive = true),
+                                enableMinValue = false
+                            )
+                        }
+                    } else if (dragAmount < 0f) {
+                        endedUp = false
+                        accumulated = (accumulated + dragAmount).coerceAtLeast(0f)
+                    }
+                    if (started) {
+                        val progress = FastOutSlowInEasing.transform((accumulated / 1000).coerceIn(0f, 1f))
+                        navController.updatePredictivePush(progress,Offset.Zero,null)
+                    }
+                }
             }
             .combinedClickable(
                 onClick = {
