@@ -3,7 +3,9 @@ package com.xah.navigation.controller
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -33,6 +35,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.pow
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 class NavigationController(
     private val scope: CoroutineScope,
@@ -97,6 +101,10 @@ class NavigationController(
 
     internal var inPredictive by mutableStateOf(false)
     internal var enablePredictiveMinValue by mutableStateOf(true)
+
+    private var predictiveVelocity = 0f
+    private var lastPredictiveProgress = 0f
+    private var lastPredictiveTime: TimeMark? = null
 
     private fun getAnimation() =
         if(transitionLevel != EffectLevel.NONE && sharedRegistry?.isRunning == true) {
@@ -605,6 +613,7 @@ class NavigationController(
                 effect = from.transitionMode
             )
             enablePredictiveMinValue = enableMinValue
+            resetPredictiveVelocity()
             inPredictive = true
             isTransitioning = true
         }
@@ -625,10 +634,13 @@ class NavigationController(
         offset: Offset,
         state : SharedContainerState?
     ) {
+        val canShared = state != null && canShared()
+        val easedContainer = getPredictivePopMaxValue(progress)
+        val navProgress = if(canShared) 1f else easedContainer
+        if (!enablePredictiveMinValue) {
+            recordPredictiveProgress(navProgress)
+        }
         scope.launch {
-            val canShared = state != null && canShared()
-            val easedContainer = getPredictivePopMaxValue(progress)
-
             if(canShared) {
                 launch {
                     sharedRegistry!!.updatePredictive(easedContainer, dampOffset(offset), state)
@@ -638,15 +650,51 @@ class NavigationController(
                 updatePredictive(
                     // 有容器的时候背景不动
 //                    if(enablePredictiveBackBackgroundFollow) easedContainer else 1f
-                    if(canShared) {
-                        1f
-                    } else {
-                        easedContainer
-                    }
+                    navProgress
                 )
             }
         }
     }
+
+    private fun recordPredictiveProgress(progress: Float) {
+        val now = TimeSource.Monotonic.markNow()
+        val lastTime = lastPredictiveTime
+        if (lastTime == null) {
+            lastPredictiveProgress = progress
+            lastPredictiveTime = now
+            return
+        }
+        val dt = lastTime.elapsedNow().inWholeMicroseconds / 1_000_000f
+        if (dt <= 0.001f) {
+            return
+        }
+        val instantVelocity = (progress - lastPredictiveProgress) / dt
+        predictiveVelocity = (predictiveVelocity * 0.6f + instantVelocity * 0.4f).coerceIn(-20f, 20f)
+        lastPredictiveProgress = progress
+        lastPredictiveTime = now
+    }
+
+    private fun resetPredictiveVelocity() {
+        predictiveVelocity = 0f
+        lastPredictiveProgress = 0f
+        lastPredictiveTime = null
+    }
+
+    /**
+     * 取出当前预测式手势的速度并重置。
+     * 若手指已静止一段时间，速度按 100ms 线性衰减到 0，避免松手后仍带着旧速度。
+     */
+    private fun consumePredictiveVelocity(): Float {
+        val velocity = predictiveVelocity
+        val idleSeconds = lastPredictiveTime?.elapsedNow()?.inWholeMicroseconds?.div(1_000_000f) ?: 1f
+        resetPredictiveVelocity()
+        return (velocity * (1f - idleSeconds / 0.1f).coerceIn(0f, 1f) * 1.5f).coerceIn(-30f, 30f)
+    }
+
+    private fun predictiveSettleAnimation(stiffness: Float) = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = stiffness / AnimationSpecManager.speedRadio.coerceAtLeast(0.1f).pow(2f)
+    )
 
     fun getPredictivePopMaxValue(
         progress : Float
@@ -668,10 +716,18 @@ class NavigationController(
         }
     }
 
-    private fun confirmPredictivePop() {
+    private fun confirmPredictivePop(initialVelocity: Float = 0f) {
         scope.launch {
             inPredictive = false
-            transitionProgress.animateTo(0f, getAnimation())
+            if (!enablePredictiveMinValue) {
+                transitionProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = predictiveSettleAnimation(Spring.StiffnessLow),
+                    initialVelocity = initialVelocity
+                )
+            } else {
+                transitionProgress.animateTo(0f, getAnimation())
+            }
             removeAndPop()
             resetTransitionState()
         }
@@ -680,6 +736,11 @@ class NavigationController(
     fun confirmPredictivePop(
         state : SharedContainerState?
     ) {
+        val initialVelocity = if (!enablePredictiveMinValue) {
+            consumePredictiveVelocity()
+        } else {
+            0f
+        }
         val canShared = state != null && canShared()
         scope.launch {
             if(canShared) {
@@ -689,13 +750,22 @@ class NavigationController(
                     }
                 }
             }
-            launch { confirmPredictivePop() }
+            launch { confirmPredictivePop(initialVelocity) }
         }
     }
 
     private fun cancelPredictivePop() {
         scope.launch {
-            transitionProgress.animateTo(1f, PredictiveUtil.cancelAnimation())
+            if (!enablePredictiveMinValue) {
+                val initialVelocity = consumePredictiveVelocity()
+                transitionProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = predictiveSettleAnimation(Spring.StiffnessMediumLow),
+                    initialVelocity = initialVelocity
+                )
+            } else {
+                transitionProgress.animateTo(1f, PredictiveUtil.cancelAnimation())
+            }
             resetTransitionState()
             inPredictive = false
         }
