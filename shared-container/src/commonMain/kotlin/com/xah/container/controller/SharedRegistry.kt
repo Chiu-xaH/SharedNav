@@ -195,11 +195,11 @@ class SharedRegistry(
         if(!waitContentFrame(state,onSwap)) {
             return
         }
-        snap(state,true)
+        resetProgress(state,true)
         // 开始标识位
         LogUtil.debug("currentState=${state.currentState}")
         state.currentState = state.currentState.getTargetTransiting()
-        state.animation.animateTo(1f,getPushAnimation())
+        state.animation.animateTo(getEndProgress(true),getPushAnimation())
         onAnimatedFinished?.let { it() }
         state.containerRect = null
         // 结束标志位
@@ -215,7 +215,7 @@ class SharedRegistry(
             return
         }
         // 重置位置
-        snap(state,false)
+        resetProgress(state,false)
         // 开始标识位
         LogUtil.debug("currentState=${state.currentState}")
         state.currentState = state.currentState.getTargetTransiting()
@@ -232,7 +232,7 @@ class SharedRegistry(
         return state
     }
 
-    private suspend fun snap(
+    private suspend fun resetProgress(
         state: SharedContainerState,
         isPush : Boolean
     ) {
@@ -240,13 +240,25 @@ class SharedRegistry(
         if(!state.currentState.isTransiting()) {
             // 状态复位
             state.animation.snapTo(
-                if(isPush) {
-                    0f
-                } else {
-                    1f
-                }
+                getStartProgress(isPush)
             )
         }
+    }
+
+    private fun getStartProgress(
+        isPush : Boolean
+    ) = if(isPush) {
+        0f
+    } else {
+        1f
+    }
+
+    private fun getEndProgress(
+        isPush : Boolean
+    ) = if(isPush) {
+        1f
+    } else {
+        0f
     }
 
     suspend fun awaitTransition() = snapshotFlow { isRunning }.filter { !it }.first()
@@ -373,7 +385,7 @@ class SharedRegistry(
             return null
         }
         val state = findState(key,onSwap) ?: return null
-        snap(state,isPush)
+        resetProgress(state,isPush)
         // 开始标识位
         resetOffset(state)
         state.currentState = if(isPush) {
@@ -412,7 +424,7 @@ class SharedRegistry(
             return
         }
         state.currentState = StatePause.TRANSITING_TO_CONTAINER
-        state.animation.animateTo(0f,getPopAnimation())
+        state.animation.animateTo(getEndProgress(false),getPopAnimation())
         onAnimatedFinished?.let { it() }
         resetOffset(state)
         state.contentRect = null
@@ -442,7 +454,7 @@ class SharedRegistry(
         }
         val job2 = launch {
             state.animation.animateTo(
-                1f,
+                getEndProgress(true),
                 PredictiveUtil.cancelAnimation()
             )
         }

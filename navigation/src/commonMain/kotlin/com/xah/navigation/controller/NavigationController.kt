@@ -182,144 +182,10 @@ class NavigationController(
 
             val from = current()
 
-            when (launchMode) {
-                is LaunchMode.Push -> {
-                    // 解析 keepPreviousAlive：null 时跟随 from.keepAlive，若栈空则跟随 enableKeepAlive；若为false则关注上一个是否也为false，防止发生链式断裂
-                    val previousKeepPreviousAlive = from.keepPreviousAlive
-                    val keepPreviousAlive = when(previousKeepPreviousAlive) {
-                        true -> {
-                            // true [true] √
-                            // true [false] × 链式断裂
-                            // true [null] 跟随为true
-                            when(launchMode.keepPreviousAlive) {
-                                true -> true
-                                false -> throw Exception("发生链式断裂，不允许在keepPreviousAlive=true的项目中，继续PUSH keepPreviousAlive=false的项目")
-                                null -> previousKeepPreviousAlive
-                            }
-                        }
-                        false -> {
-                            // false [true] √
-                            // false [false] √
-                            // false [null] 跟随为false
-                            launchMode.keepPreviousAlive ?: previousKeepPreviousAlive
-                        }
-                    }
-
-                    if(launchMode.reuse) {
-                        // 如果栈顶是目标项目，则复用
-                        if(isCurrentDestination(destination)) {
-                            LogUtil.debug("Push(reuse=true) : current is target destination ${destination.key}")
-                            // 如果栈顶就是目标，保持栈顶不变
-                            return@launch
-                        } else {
-                            if(cachedEntry != null) {
-                                LogUtil.debug("Push(reuse=true) : reuse destination ${destination.key}")
-                                _stack.add(cachedEntry)
-                            } else {
-                                LogUtil.debug("Push(reuse=true) : create destination ${destination.key}")
-                                createAndPush(destination,effect,keepPreviousAlive)
-                            }
-                        }
-                    } else {
-                        LogUtil.debug("Push(reuse=false) : create destination ${destination.key}")
-                        // 每次都创建新的并加入栈
-                        createAndPush(destination,effect,keepPreviousAlive)
-                    }
-                }
-                is LaunchMode.Clear -> {
-                    if(launchMode.reuse) {
-                        // 栈内存在则复用并清空其余项，没有则直接CLEAR_STACK
-                        // 从栈底（索引0）开始寻找
-                        val existingIndex = _stack.indexOfFirst { it.destination == destination }
-                        if(existingIndex != -1) {
-                            LogUtil.debug("Single(reuse=true) : found destination ${destination.key}")
-                            // 目标项已经存在，复用
-                            val item = _stack[existingIndex]
-                            _stack.clear()
-                            _stack.add(item)
-                        } else {
-                            LogUtil.debug("Single(reuse=true) : not found destination ${destination.key}")
-                            // 如果栈中没有该目标，直接清空栈并压入
-                            createAndPushClearly(destination,effect)
-                        }
-                    } else {
-                        LogUtil.debug("Single(reuse=false) : create destination ${destination.key}")
-                        // 清空栈并压入
-                        createAndPushClearly(destination,effect)
-                    }
-                }
-                is LaunchMode.PopToExisting -> {
-                    if(launchMode.reuse) {
-                        // 如果栈顶就是目标，保持栈顶不变
-                        if(isCurrentDestination(destination)) {
-                            LogUtil.debug("PopToExisting(reuse=true) : current is target destination ${destination.key}")
-                            return@launch
-                        }
-                        // 如果栈中已经有该目标，则清除其之上的所有栈并复用它
-                        if(previous()?.destination == destination) {
-                            // 等效于POP
-                            LogUtil.debug("PopToExisting(reuse=true) : equal Pop ${destination.key}")
-                            pop()
-                            return@launch
-                        }
-                        val existingIndex = _stack.indexOfFirst { it.destination == destination }
-                        if(existingIndex != -1) {
-                            LogUtil.debug("PopToExisting(reuse=true) : found destination ${destination.key}")
-                            // 清除中间元素
-                            _stack.subList(existingIndex + 1, _stack.size-1).clear()
-                            popInternal()
-                            return@launch
-                        } else {
-                            LogUtil.debug("PopToExisting(reuse=true) : not found destination ${destination.key}")
-                            launchMode.actionType = ActionType.PUSH
-                            createAndPush(destination,effect)
-                        }
-                    } else {
-                        // 如果栈中已经有该目标，则清除其之上的所有栈(包括自己)并重新创建
-                        val existingIndex = _stack.indexOfFirst { it.destination == destination }
-                        if(existingIndex != -1) {
-                            LogUtil.debug("PopToExisting(reuse=false) : found destination ${destination.key}")
-                            // 清除中间元素
-                            _stack.subList(existingIndex + 1, _stack.size-1).clear()
-                            previous()?.resetState() ?: return@launch
-                            popInternal()
-                            return@launch
-                        } else {
-                            LogUtil.debug("PopToExisting(reuse=false) : not found destination ${destination.key}")
-                            launchMode.actionType = ActionType.PUSH
-                            createAndPush(destination,effect)
-                        }
-                    }
-                }
-                is LaunchMode.Replace -> {
-                    if(launchMode.reuse) {
-                        // 如果栈顶是目标项目，则复用
-                        if(isCurrentDestination(destination)) {
-                            LogUtil.debug("Replace(reuse=true) : current is target destination ${destination.key}")
-                            // 如果栈顶就是目标，保持栈顶不变
-                            return@launch
-                        } else {
-                            if(cachedEntry != null) {
-                                LogUtil.debug("Replace(reuse=true) : reuse destination ${destination.key}")
-                                removeAndPop()
-                                _stack.add(cachedEntry)
-                            } else {
-                                LogUtil.debug("Replace(reuse=true) : create destination ${destination.key}")
-                                removeAndPop()
-                                createAndPush(destination,effect)
-                            }
-                        }
-                    } else {
-                        LogUtil.debug("Replace(reuse=false) : create destination ${destination.key}")
-                        // 将栈顶替换为新的实例
-                        removeAndPop()
-                        createAndPush(destination,effect)
-                    }
-                }
-            }
+            prePush(destination,launchMode,effect,cachedEntry,from)
             // 动画未进行时归位，不影响打断动画
             val type = launchMode.actionType
-            snap(type)
+            resetProgress(type)
             // 添加过渡动画
             transitionEntry = TransitionEntry(
                 type = type,
@@ -342,7 +208,7 @@ class NavigationController(
 
             val type = ActionType.POP
 
-            snap(type)
+            resetProgress(type)
 
             transitionEntry = TransitionEntry(
                 type = type,
@@ -353,18 +219,173 @@ class NavigationController(
         }
     }
 
+    private fun prePush(
+        destination: Destination,
+        launchMode: LaunchMode,
+        effect: TransitionEffect,
+        cachedEntry : StackEntry?,
+        from : StackEntry,
+    ) {
+        when (launchMode) {
+            is LaunchMode.Push -> {
+                // 解析 keepPreviousAlive：null 时跟随 from.keepAlive，若栈空则跟随 enableKeepAlive；若为false则关注上一个是否也为false，防止发生链式断裂
+                val previousKeepPreviousAlive = from.keepPreviousAlive
+                val keepPreviousAlive = when(previousKeepPreviousAlive) {
+                    true -> {
+                        // true [true] √
+                        // true [false] × 链式断裂
+                        // true [null] 跟随为true
+                        when(launchMode.keepPreviousAlive) {
+                            true -> true
+                            false -> throw Exception("发生链式断裂，不允许在keepPreviousAlive=true的项目中，继续PUSH keepPreviousAlive=false的项目")
+                            null -> previousKeepPreviousAlive
+                        }
+                    }
+                    false -> {
+                        // false [true] √
+                        // false [false] √
+                        // false [null] 跟随为false
+                        launchMode.keepPreviousAlive ?: previousKeepPreviousAlive
+                    }
+                }
+
+                if(launchMode.reuse) {
+                    // 如果栈顶是目标项目，则复用
+                    if(isCurrentDestination(destination)) {
+                        LogUtil.debug("Push(reuse=true) : current is target destination ${destination.key}")
+                        // 如果栈顶就是目标，保持栈顶不变
+                        return
+                    } else {
+                        if(cachedEntry != null) {
+                            LogUtil.debug("Push(reuse=true) : reuse destination ${destination.key}")
+                            _stack.add(cachedEntry)
+                        } else {
+                            LogUtil.debug("Push(reuse=true) : create destination ${destination.key}")
+                            createAndPush(destination,effect,keepPreviousAlive)
+                        }
+                    }
+                } else {
+                    LogUtil.debug("Push(reuse=false) : create destination ${destination.key}")
+                    // 每次都创建新的并加入栈
+                    createAndPush(destination,effect,keepPreviousAlive)
+                }
+            }
+            is LaunchMode.Clear -> {
+                if(launchMode.reuse) {
+                    // 栈内存在则复用并清空其余项，没有则直接CLEAR_STACK
+                    // 从栈底（索引0）开始寻找
+                    val existingIndex = _stack.indexOfFirst { it.destination == destination }
+                    if(existingIndex != -1) {
+                        LogUtil.debug("Single(reuse=true) : found destination ${destination.key}")
+                        // 目标项已经存在，复用
+                        val item = _stack[existingIndex]
+                        _stack.clear()
+                        _stack.add(item)
+                    } else {
+                        LogUtil.debug("Single(reuse=true) : not found destination ${destination.key}")
+                        // 如果栈中没有该目标，直接清空栈并压入
+                        createAndPushClearly(destination,effect)
+                    }
+                } else {
+                    LogUtil.debug("Single(reuse=false) : create destination ${destination.key}")
+                    // 清空栈并压入
+                    createAndPushClearly(destination,effect)
+                }
+            }
+            is LaunchMode.PopToExisting -> {
+                if(launchMode.reuse) {
+                    // 如果栈顶就是目标，保持栈顶不变
+                    if(isCurrentDestination(destination)) {
+                        LogUtil.debug("PopToExisting(reuse=true) : current is target destination ${destination.key}")
+                        return
+                    }
+                    // 如果栈中已经有该目标，则清除其之上的所有栈并复用它
+                    if(previous()?.destination == destination) {
+                        // 等效于POP
+                        LogUtil.debug("PopToExisting(reuse=true) : equal Pop ${destination.key}")
+                        pop()
+                        return
+                    }
+                    val existingIndex = _stack.indexOfFirst { it.destination == destination }
+                    if(existingIndex != -1) {
+                        LogUtil.debug("PopToExisting(reuse=true) : found destination ${destination.key}")
+                        // 清除中间元素
+                        _stack.subList(existingIndex + 1, _stack.size-1).clear()
+                        popInternal()
+                        return
+                    } else {
+                        LogUtil.debug("PopToExisting(reuse=true) : not found destination ${destination.key}")
+                        launchMode.actionType = ActionType.PUSH
+                        createAndPush(destination,effect)
+                    }
+                } else {
+                    // 如果栈中已经有该目标，则清除其之上的所有栈(包括自己)并重新创建
+                    val existingIndex = _stack.indexOfFirst { it.destination == destination }
+                    if(existingIndex != -1) {
+                        LogUtil.debug("PopToExisting(reuse=false) : found destination ${destination.key}")
+                        // 清除中间元素
+                        _stack.subList(existingIndex + 1, _stack.size-1).clear()
+                        previous()?.resetState() ?: return
+                        popInternal()
+                        return
+                    } else {
+                        LogUtil.debug("PopToExisting(reuse=false) : not found destination ${destination.key}")
+                        launchMode.actionType = ActionType.PUSH
+                        createAndPush(destination,effect)
+                    }
+                }
+            }
+            is LaunchMode.Replace -> {
+                if(launchMode.reuse) {
+                    // 如果栈顶是目标项目，则复用
+                    if(isCurrentDestination(destination)) {
+                        LogUtil.debug("Replace(reuse=true) : current is target destination ${destination.key}")
+                        // 如果栈顶就是目标，保持栈顶不变
+                        return
+                    } else {
+                        if(cachedEntry != null) {
+                            LogUtil.debug("Replace(reuse=true) : reuse destination ${destination.key}")
+                            removeAndPop()
+                            _stack.add(cachedEntry)
+                        } else {
+                            LogUtil.debug("Replace(reuse=true) : create destination ${destination.key}")
+                            removeAndPop()
+                            createAndPush(destination,effect)
+                        }
+                    }
+                } else {
+                    LogUtil.debug("Replace(reuse=false) : create destination ${destination.key}")
+                    // 将栈顶替换为新的实例
+                    removeAndPop()
+                    createAndPush(destination,effect)
+                }
+            }
+        }
+    }
+
     // 动画未进行时归位，不影响打断动画
-    private suspend fun snap(
+    private suspend fun resetProgress(
         type : ActionType
     ) {
         if(!isTransitioning) {
             transitionProgress.snapTo(
-                when(type) {
-                    ActionType.PUSH -> 0f
-                    ActionType.POP -> 1f
-                }
+                getStartProgress(type)
             )
         }
+    }
+
+    private fun getStartProgress(
+        type : ActionType
+    ) = when(type) {
+        ActionType.PUSH -> 0f
+        ActionType.POP -> 1f
+    }
+
+    private fun getEndProgress(
+        type : ActionType
+    ) = when(type) {
+        ActionType.PUSH -> 1f
+        ActionType.POP -> 0f
     }
 
     fun animate() {
@@ -380,10 +401,7 @@ class NavigationController(
         }
         transitionEntry ?: return
 
-        val target = when (transitionEntry!!.type) {
-            ActionType.PUSH -> 1f
-            ActionType.POP -> 0f
-        }
+        val target = getEndProgress(transitionEntry!!.type)
 
         // 设置标志位，开始动画
         isTransitioning = true
@@ -605,15 +623,17 @@ class NavigationController(
             }
             val from = current()
             val to = previous() ?: return@launch
-            snap(ActionType.POP)
+
+            resetProgress(ActionType.POP)
             transitionEntry = TransitionEntry(
                 type = ActionType.POP,
                 from = from,
                 to = to,
                 effect = from.transitionMode
             )
-            enablePredictiveMinValue = enableMinValue
+
             resetPredictiveVelocity()
+            enablePredictiveMinValue = enableMinValue
             inPredictive = true
             isTransitioning = true
         }
@@ -648,15 +668,18 @@ class NavigationController(
         isPush : Boolean
     ) {
         val canShared = state != null && canShared()
-        val easedContainer = if(isPush) {
-            calculatePredictivePushProgress(progress)
+
+        val easedContainer = calculatePredictiveProgress(progress,isPush)
+        val navProgress = if(canShared) {
+            1f
         } else {
-            calculatePredictivePopProgress(progress)
+            easedContainer
         }
-        val navProgress = if(canShared) 1f else easedContainer
+
         if (!enablePredictiveMinValue) {
             recordPredictiveProgress(navProgress)
         }
+
         scope.launch {
             if(canShared) {
                 launch {
@@ -666,14 +689,16 @@ class NavigationController(
             launch {
                 updatePredictive(
                     // 有容器的时候背景不动
-//                    if(enablePredictiveBackBackgroundFollow) easedContainer else 1f
                     navProgress
                 )
             }
         }
     }
 
-    private fun recordPredictiveProgress(progress: Float) {
+    private fun recordPredictiveProgress(
+        progress: Float,
+        factor2 : Float = 30f,
+    ) {
         val now = TimeSource.Monotonic.markNow()
         val lastTime = lastPredictiveTime
         if (lastTime == null) {
@@ -686,7 +711,7 @@ class NavigationController(
             return
         }
         val instantVelocity = (progress - lastPredictiveProgress) / dt
-        predictiveVelocity = (predictiveVelocity * 0.6f + instantVelocity * 0.4f).coerceIn(-20f, 20f)
+        predictiveVelocity = (predictiveVelocity * 0.6f + instantVelocity * 0.4f).coerceIn(-factor2, factor2)
         lastPredictiveProgress = progress
         lastPredictiveTime = now
     }
@@ -697,15 +722,15 @@ class NavigationController(
         lastPredictiveTime = null
     }
 
-    /**
-     * 取出当前预测式手势的速度并重置。
-     * 若手指已静止一段时间，速度按 100ms 线性衰减到 0，避免松手后仍带着旧速度。
-     */
-    private fun consumePredictiveVelocity(): Float {
+    // 取出当前手势的速度并重置 越大越明显
+    private fun consumePredictiveVelocity(
+        factor1 : Float = 1.5f,
+        factor2 : Float = 30f,
+    ): Float {
         val velocity = predictiveVelocity
         val idleSeconds = lastPredictiveTime?.elapsedNow()?.inWholeMicroseconds?.div(1_000_000f) ?: 1f
         resetPredictiveVelocity()
-        return (velocity * (1f - idleSeconds / 0.1f).coerceIn(0f, 1f) * 1.5f).coerceIn(-30f, 30f)
+        return (velocity * (1f - idleSeconds / 0.1f).coerceIn(0f, 1f) * factor1).coerceIn(-factor2, factor2)
     }
 
     private fun predictiveSettleAnimation(stiffness: Float) = spring<Float>(
@@ -726,10 +751,19 @@ class NavigationController(
     }
 
     private fun calculatePredictivePushProgress(
-        progress : Float
+        progress : Float,
     ) : Float {
         val easedContainer = progress.pow(0.5f)
         return easedContainer
+    }
+
+    private fun calculatePredictiveProgress(
+        progress: Float,
+        isPush: Boolean
+    ) = if(isPush) {
+        calculatePredictivePushProgress(progress)
+    } else {
+        calculatePredictivePopProgress(progress)
     }
 
     private fun updatePredictive(
@@ -742,16 +776,23 @@ class NavigationController(
 
     private fun confirmPredictivePop(initialVelocity: Float = 0f) {
         scope.launch {
+            val targetProgress = getEndProgress(ActionType.POP)
+
             inPredictive = false
+
             if (!enablePredictiveMinValue) {
                 transitionProgress.animateTo(
-                    targetValue = 0f,
+                    targetValue = targetProgress,
                     animationSpec = predictiveSettleAnimation(Spring.StiffnessLow),
                     initialVelocity = initialVelocity
                 )
             } else {
-                transitionProgress.animateTo(0f, getAnimation())
+                transitionProgress.animateTo(
+                    targetProgress,
+                    getAnimation()
+                )
             }
+
             removeAndPop()
             resetTransitionState()
         }
@@ -774,22 +815,30 @@ class NavigationController(
                     }
                 }
             }
-            launch { confirmPredictivePop(initialVelocity) }
+            launch {
+                confirmPredictivePop(initialVelocity)
+            }
         }
     }
 
     private fun cancelPredictivePop() {
         scope.launch {
+            val targetProgress = getEndProgress(ActionType.PUSH)
+
             if (!enablePredictiveMinValue) {
                 val initialVelocity = consumePredictiveVelocity()
                 transitionProgress.animateTo(
-                    targetValue = 1f,
+                    targetValue = targetProgress,
                     animationSpec = predictiveSettleAnimation(Spring.StiffnessMediumLow),
                     initialVelocity = initialVelocity
                 )
             } else {
-                transitionProgress.animateTo(1f, PredictiveUtil.cancelAnimation())
+                transitionProgress.animateTo(
+                    targetProgress,
+                    PredictiveUtil.cancelAnimation()
+                )
             }
+
             resetTransitionState()
             inPredictive = false
         }
@@ -807,7 +856,9 @@ class NavigationController(
                     }
                 }
             }
-            launch { cancelPredictivePop() }
+            launch {
+                cancelPredictivePop()
+            }
         }
     }
 
@@ -838,142 +889,19 @@ class NavigationController(
         scope.launch {
             val from = current()
 
-            when (launchMode) {
-                is LaunchMode.Push -> {
-                    // 解析 keepPreviousAlive：null 时跟随 from.keepAlive，若栈空则跟随 enableKeepAlive；若为false则关注上一个是否也为false，防止发生链式断裂
-                    val previousKeepPreviousAlive = from.keepPreviousAlive
-                    val keepPreviousAlive = when(previousKeepPreviousAlive) {
-                        true -> {
-                            // true [true] √
-                            // true [false] × 链式断裂
-                            // true [null] 跟随为true
-                            when(launchMode.keepPreviousAlive) {
-                                true -> true
-                                false -> throw Exception("发生链式断裂，不允许在keepPreviousAlive=true的项目中，继续PUSH keepPreviousAlive=false的项目")
-                                null -> previousKeepPreviousAlive
-                            }
-                        }
-                        false -> {
-                            // false [true] √
-                            // false [false] √
-                            // false [null] 跟随为false
-                            launchMode.keepPreviousAlive ?: previousKeepPreviousAlive
-                        }
-                    }
+            prePush(destination,launchMode,effect,null,from)
 
-                    if(launchMode.reuse) {
-                        // 如果栈顶是目标项目，则复用
-                        if(isCurrentDestination(destination)) {
-                            LogUtil.debug("Push(reuse=true) : current is target destination ${destination.key}")
-                            // 如果栈顶就是目标，保持栈顶不变
-                            return@launch
-                        } else {
-                            LogUtil.debug("Push(reuse=true) : create destination ${destination.key}")
-                            createAndPush(destination,effect,keepPreviousAlive)
-                        }
-                    } else {
-                        LogUtil.debug("Push(reuse=false) : create destination ${destination.key}")
-                        // 每次都创建新的并加入栈
-                        createAndPush(destination,effect,keepPreviousAlive)
-                    }
-                }
-                is LaunchMode.Clear -> {
-                    if(launchMode.reuse) {
-                        // 栈内存在则复用并清空其余项，没有则直接CLEAR_STACK
-                        // 从栈底（索引0）开始寻找
-                        val existingIndex = _stack.indexOfFirst { it.destination == destination }
-                        if(existingIndex != -1) {
-                            LogUtil.debug("Single(reuse=true) : found destination ${destination.key}")
-                            // 目标项已经存在，复用
-                            val item = _stack[existingIndex]
-                            _stack.clear()
-                            _stack.add(item)
-                        } else {
-                            LogUtil.debug("Single(reuse=true) : not found destination ${destination.key}")
-                            // 如果栈中没有该目标，直接清空栈并压入
-                            createAndPushClearly(destination,effect)
-                        }
-                    } else {
-                        LogUtil.debug("Single(reuse=false) : create destination ${destination.key}")
-                        // 清空栈并压入
-                        createAndPushClearly(destination,effect)
-                    }
-                }
-                is LaunchMode.PopToExisting -> {
-                    if(launchMode.reuse) {
-                        // 如果栈顶就是目标，保持栈顶不变
-                        if(isCurrentDestination(destination)) {
-                            LogUtil.debug("PopToExisting(reuse=true) : current is target destination ${destination.key}")
-                            return@launch
-                        }
-                        // 如果栈中已经有该目标，则清除其之上的所有栈并复用它
-                        if(previous()?.destination == destination) {
-                            // 等效于POP
-                            LogUtil.debug("PopToExisting(reuse=true) : equal Pop ${destination.key}")
-                            pop()
-                            return@launch
-                        }
-                        val existingIndex = _stack.indexOfFirst { it.destination == destination }
-                        if(existingIndex != -1) {
-                            LogUtil.debug("PopToExisting(reuse=true) : found destination ${destination.key}")
-                            // 清除中间元素
-                            _stack.subList(existingIndex + 1, _stack.size-1).clear()
-                            popInternal()
-                            return@launch
-                        } else {
-                            LogUtil.debug("PopToExisting(reuse=true) : not found destination ${destination.key}")
-                            launchMode.actionType = ActionType.PUSH
-                            createAndPush(destination,effect)
-                        }
-                    } else {
-                        // 如果栈中已经有该目标，则清除其之上的所有栈(包括自己)并重新创建
-                        val existingIndex = _stack.indexOfFirst { it.destination == destination }
-                        if(existingIndex != -1) {
-                            LogUtil.debug("PopToExisting(reuse=false) : found destination ${destination.key}")
-                            // 清除中间元素
-                            _stack.subList(existingIndex + 1, _stack.size-1).clear()
-                            previous()?.resetState() ?: return@launch
-                            popInternal()
-                            return@launch
-                        } else {
-                            LogUtil.debug("PopToExisting(reuse=false) : not found destination ${destination.key}")
-                            launchMode.actionType = ActionType.PUSH
-                            createAndPush(destination,effect)
-                        }
-                    }
-                }
-                is LaunchMode.Replace -> {
-                    if(launchMode.reuse) {
-                        // 如果栈顶是目标项目，则复用
-                        if(isCurrentDestination(destination)) {
-                            LogUtil.debug("Replace(reuse=true) : current is target destination ${destination.key}")
-                            // 如果栈顶就是目标，保持栈顶不变
-                            return@launch
-                        } else {
-                            LogUtil.debug("Replace(reuse=true) : create destination ${destination.key}")
-                            removeAndPop()
-                            createAndPush(destination,effect)
-                        }
-                    } else {
-                        LogUtil.debug("Replace(reuse=false) : create destination ${destination.key}")
-                        // 将栈顶替换为新的实例
-                        removeAndPop()
-                        createAndPush(destination,effect)
-                    }
-                }
-            }
-            // 动画未进行时归位，不影响打断动画
             val type = launchMode.actionType
-            snap(type)
-            // 添加过渡动画
+            resetProgress(type)
             transitionEntry = TransitionEntry(
                 type = type,
                 from = from,
                 to = current(),
                 effect = effect
             )
-            enablePredictiveMinValue = enableMinValue
+
             resetPredictiveVelocity()
+            enablePredictiveMinValue = enableMinValue
             inPredictive = true
             isTransitioning = true
         }
@@ -996,22 +924,31 @@ class NavigationController(
                     }
                 }
             }
-            launch { confirmPredictivePush(initialVelocity) }
+            launch {
+                confirmPredictivePush(initialVelocity)
+            }
         }
     }
 
     private fun confirmPredictivePush(initialVelocity: Float = 0f) {
         scope.launch {
+            val targetProgress = getEndProgress(ActionType.PUSH)
+
             inPredictive = false
+
             if (!enablePredictiveMinValue) {
                 transitionProgress.animateTo(
-                    targetValue = 1f,
+                    targetValue = targetProgress,
                     animationSpec = predictiveSettleAnimation(Spring.StiffnessLow),
                     initialVelocity = initialVelocity
                 )
             } else {
-                transitionProgress.animateTo(1f, getAnimation())
+                transitionProgress.animateTo(
+                    targetProgress,
+                    getAnimation()
+                )
             }
+
             if(transitionEntry?.type == ActionType.POP) {
                 removeAndPop()
             }
@@ -1031,22 +968,30 @@ class NavigationController(
                     }
                 }
             }
-            launch { cancelPredictivePush() }
+            launch {
+                cancelPredictivePush()
+            }
         }
     }
 
     private fun cancelPredictivePush() {
         scope.launch {
+            val targetProgress = getEndProgress(ActionType.POP)
+
             if (!enablePredictiveMinValue) {
                 val initialVelocity = consumePredictiveVelocity()
                 transitionProgress.animateTo(
-                    targetValue = 0f,
+                    targetValue = targetProgress,
                     animationSpec = predictiveSettleAnimation(Spring.StiffnessMediumLow),
                     initialVelocity = initialVelocity
                 )
             } else {
-                transitionProgress.animateTo(0f, PredictiveUtil.cancelAnimation())
+                transitionProgress.animateTo(
+                    targetProgress,
+                    PredictiveUtil.cancelAnimation()
+                )
             }
+
             removeAndPop()
             resetTransitionState()
             inPredictive = false
