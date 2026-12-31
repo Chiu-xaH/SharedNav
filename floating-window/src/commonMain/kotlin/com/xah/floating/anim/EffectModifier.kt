@@ -23,6 +23,12 @@ private fun Modifier.scale(
     enableShader : Boolean,
     effect: PageEffect
 ) : Modifier {
+//    val floatingController = LocalFloatingController.current
+//    if(floatingController.inPredictive) {
+//        AnimationSpecManager.scaleMirrorLowerStrategy
+//    } else {
+//        ScaleMirrorLowerStrategy.LAYERS
+//    }
     return this.scaleMirror(effect.scale,enableShader)
 }
 

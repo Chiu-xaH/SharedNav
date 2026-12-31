@@ -59,7 +59,6 @@ private fun Modifier.shaderScaleMirror(
         this
     } else {
         composed {
-            // 绘制面
             var rect by remember { mutableStateOf<Rect?>(null) }
             this
                 .graphicsLayer {
