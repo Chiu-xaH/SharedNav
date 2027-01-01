@@ -171,7 +171,12 @@ class NavigationController(
         return newEntry
     }
 
-    private fun removeAndPop() : StackEntry? {
+    /**
+     * 在数据结构层面上Pop栈
+     *
+     * @return null为没Pop，否则成功Pop
+     */
+    private fun popStackEntry() : StackEntry? {
         if(canPop()) {
             return _stack.removeAt(_stack.size-1)
         }
@@ -194,16 +199,18 @@ class NavigationController(
 
                 if(reuse && isCurrentDestination(destination)) {
                     // 同一界面的打断，无需解除容器共享和重建栈
-                    cachedEntry = removeAndPop()
+                    cachedEntry = popStackEntry()
                 } else {
                     sharedRegistry?.cancelPop()
-                    removeAndPop()
+                    popStackEntry()
                 }
             }
 
             val from = current()
 
-            prePush(destination,launchMode,effect,cachedEntry,from)
+            if(!pushStackEntry(destination,launchMode,effect,cachedEntry,from)) {
+                return@launch
+            }
             // 动画未进行时归位，不影响打断动画
             val type = launchMode.actionType
             resetProgress(type)
@@ -240,13 +247,18 @@ class NavigationController(
         }
     }
 
-    private fun prePush(
+    /**
+     * 在数据结构层面上Push栈
+     *
+     * @return true为正常Push，false为提前返回
+     */
+    private fun pushStackEntry(
         destination: Destination,
         launchMode: LaunchMode,
         effect: TransitionEffect,
         cachedEntry : StackEntry?,
         from : StackEntry,
-    ) {
+    ) : Boolean {
         when (launchMode) {
             is LaunchMode.Push -> {
                 // 解析 keepPreviousAlive：null 时跟随 from.keepAlive，若栈空则跟随 enableKeepAlive；若为false则关注上一个是否也为false，防止发生链式断裂
@@ -275,7 +287,7 @@ class NavigationController(
                     if(isCurrentDestination(destination)) {
                         LogUtil.debug("Push(reuse=true) : current is target destination ${destination.key}")
                         // 如果栈顶就是目标，保持栈顶不变
-                        return
+                        return false
                     } else {
                         if(cachedEntry != null) {
                             LogUtil.debug("Push(reuse=true) : reuse destination ${destination.key}")
@@ -318,14 +330,14 @@ class NavigationController(
                     // 如果栈顶就是目标，保持栈顶不变
                     if(isCurrentDestination(destination)) {
                         LogUtil.debug("PopToExisting(reuse=true) : current is target destination ${destination.key}")
-                        return
+                        return false
                     }
                     // 如果栈中已经有该目标，则清除其之上的所有栈并复用它
                     if(previous()?.destination == destination) {
                         // 等效于POP
                         LogUtil.debug("PopToExisting(reuse=true) : equal Pop ${destination.key}")
                         pop()
-                        return
+                        return false
                     }
                     val existingIndex = _stack.indexOfFirst { it.destination == destination }
                     if(existingIndex != -1) {
@@ -333,7 +345,7 @@ class NavigationController(
                         // 清除中间元素
                         _stack.subList(existingIndex + 1, _stack.size-1).clear()
                         popInternal()
-                        return
+                        return false
                     } else {
                         LogUtil.debug("PopToExisting(reuse=true) : not found destination ${destination.key}")
                         launchMode.actionType = ActionType.PUSH
@@ -346,9 +358,9 @@ class NavigationController(
                         LogUtil.debug("PopToExisting(reuse=false) : found destination ${destination.key}")
                         // 清除中间元素
                         _stack.subList(existingIndex + 1, _stack.size-1).clear()
-                        previous()?.resetState() ?: return
+                        previous()?.resetState() ?: return false
                         popInternal()
-                        return
+                        return false
                     } else {
                         LogUtil.debug("PopToExisting(reuse=false) : not found destination ${destination.key}")
                         launchMode.actionType = ActionType.PUSH
@@ -362,26 +374,27 @@ class NavigationController(
                     if(isCurrentDestination(destination)) {
                         LogUtil.debug("Replace(reuse=true) : current is target destination ${destination.key}")
                         // 如果栈顶就是目标，保持栈顶不变
-                        return
+                        return false
                     } else {
                         if(cachedEntry != null) {
                             LogUtil.debug("Replace(reuse=true) : reuse destination ${destination.key}")
-                            removeAndPop()
+                            popStackEntry()
                             _stack.add(cachedEntry)
                         } else {
                             LogUtil.debug("Replace(reuse=true) : create destination ${destination.key}")
-                            removeAndPop()
+                            popStackEntry()
                             createAndPush(destination,effect)
                         }
                     }
                 } else {
                     LogUtil.debug("Replace(reuse=false) : create destination ${destination.key}")
                     // 将栈顶替换为新的实例
-                    removeAndPop()
+                    popStackEntry()
                     createAndPush(destination,effect)
                 }
             }
         }
+        return true
     }
 
     // 动画未进行时归位，不影响打断动画
@@ -430,7 +443,7 @@ class NavigationController(
 
         // 移除栈，置状态
         if(transitionEntry?.type == ActionType.POP) {
-            removeAndPop()
+            popStackEntry()
         }
         resetTransitionState()
     }
@@ -477,7 +490,7 @@ class NavigationController(
             // 只剩一个页面了，再返回就退出应用了，没必要再执行并行动画了
             _stack.size > 2
         ) {
-            removeAndPop()
+            popStackEntry()
             resetTransitionState()
             if(sharedRegistry?.cancelPop() != null) {
                 key = getCurrentSharedKey()
@@ -817,7 +830,7 @@ class NavigationController(
                 )
             }
 
-            removeAndPop()
+            popStackEntry()
             resetTransitionState()
         }
     }
@@ -913,7 +926,7 @@ class NavigationController(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val from = current()
 
-            prePush(destination,launchMode,effect,null,from)
+            pushStackEntry(destination,launchMode,effect,null,from)
 
             val type = launchMode.actionType
             resetProgress(type)
@@ -973,7 +986,7 @@ class NavigationController(
             }
 
             if(transitionEntry?.type == ActionType.POP) {
-                removeAndPop()
+                popStackEntry()
             }
             resetTransitionState()
         }
@@ -1016,7 +1029,7 @@ class NavigationController(
                 )
             }
 
-            removeAndPop()
+            popStackEntry()
             resetTransitionState()
         }
     }
