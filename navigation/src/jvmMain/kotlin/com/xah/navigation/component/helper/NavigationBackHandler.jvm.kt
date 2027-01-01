@@ -1,7 +1,7 @@
-package com.xah.navigation.component
+package com.xah.navigation.component.helper
 
 import androidx.compose.runtime.Composable
 
-// iOS无全局返回手势，可以考虑后期模拟一个
+// 窗口不需要返回手势
 @Composable
 actual fun NavigationBackHandler() = Unit

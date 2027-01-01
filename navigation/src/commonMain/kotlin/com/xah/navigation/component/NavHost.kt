@@ -24,6 +24,7 @@ import com.xah.navigation.anim.effect.DefaultTransitionEffect
 import com.xah.navigation.anim.effect.rememberDefaultPageEffects
 import com.xah.navigation.anim.foregroundEffect
 import com.xah.navigation.anim.innerEffect
+import com.xah.navigation.component.helper.ScreenOrientationEffect
 import com.xah.navigation.controller.NavigationController
 import com.xah.navigation.controller.NavigationViewModel
 import com.xah.navigation.model.action.ActionType
@@ -334,15 +335,17 @@ private fun NavHost(
                         }
                 ) {
                     val needDisplaySplashScreen = entry.destination.enforcePlaceHolder ?: navController.enableSplashScreen
-                    // NONE等级动效不需要遮罩
+                    // NONE等级动效，不需要遮罩
                     val enableSplashScreen = needDisplaySplashScreen && entry.destination.PlaceHolder != null
-                    // 动画过程中且为前景
+                    // 动画过程中且为前景，不需要遮罩
                     val inTransiting = (transitionEntry?.type == ActionType.POP && isFrom && navController.isTransitioning) || (transitionEntry?.type == ActionType.PUSH && isTo)
+                    // 上一个页面存活，不需要遮罩
+                    val previousAlive = transitionEntry?.from?.keepPreviousAlive == true
 
                     CompositionLocalProvider(
                         LocalNavStackEntry provides entry
                     ) {
-                        if(enableSplashScreen && inTransiting && !navController.inPredictive) {
+                        if(enableSplashScreen && inTransiting && !navController.inPredictive && !previousAlive) {
                             // SplashScreen
                             entry.destination.PlaceHolder!!.invoke()
                         } else {

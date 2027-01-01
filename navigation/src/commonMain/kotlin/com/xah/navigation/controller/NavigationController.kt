@@ -24,6 +24,7 @@ import com.xah.container.model.SharedContainerState
 import com.xah.navigation.anim.effect.DefaultLevelNoneTransitionEffect
 import com.xah.navigation.model.action.ActionType
 import com.xah.navigation.model.action.LaunchMode
+import com.xah.navigation.model.action.PredictiveStatus
 import com.xah.navigation.model.anim.EffectLevel
 import com.xah.navigation.model.anim.TransitionEffect
 import com.xah.navigation.model.anim.TransitionEntry
@@ -99,7 +100,27 @@ class NavigationController(
     private fun popAnimationWithShared() = tween<Float>(AnimationSpecManager.getSharedTween()*7/5)
     private fun pushAnimationWithShared() = tween<Float>(AnimationSpecManager.getSharedTween())
 
-    internal var inPredictive by mutableStateOf(false)
+    var predictiveStatus by mutableStateOf<Set<PredictiveStatus>>(emptySet())
+        private set
+
+    internal var isStartedWithPredictive by mutableStateOf<Boolean?>(null)
+
+    val inPredictive by derivedStateOf {
+        LogUtil.debug("isStartedWithPredictive=$isStartedWithPredictive predictiveStatus=$predictiveStatus")
+        if(isStartedWithPredictive == null) {
+            when(currentPredictiveStatus) {
+                // 直接侧滑没有中间停顿，不是预测式返回手势
+                PredictiveStatus.CONFIRM -> isStartedWithPredictive = false
+                // 侧滑时停顿了，是预测式返回手势
+                PredictiveStatus.UPDATE -> isStartedWithPredictive = true
+                else -> Unit
+            }
+        }
+        isStartedWithPredictive ?: predictiveStatus.isNotEmpty()
+    }
+
+    val currentPredictiveStatus by derivedStateOf { predictiveStatus.lastOrNull() }
+
     internal var enablePredictiveMinValue by mutableStateOf(true)
 
     private var predictiveVelocity = 0f
@@ -617,7 +638,7 @@ class NavigationController(
     fun startPredictivePopOnly(
         enableMinValue : Boolean
     ) {
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             if(!canPop()) {
                 return@launch
             }
@@ -634,7 +655,7 @@ class NavigationController(
 
             resetPredictiveVelocity()
             enablePredictiveMinValue = enableMinValue
-            inPredictive = true
+            predictiveStatus += PredictiveStatus.START
             isTransitioning = true
         }
     }
@@ -678,6 +699,10 @@ class NavigationController(
 
         if (!enablePredictiveMinValue) {
             recordPredictiveProgress(navProgress)
+        }
+
+        if(progress != 0f) {
+            predictiveStatus += PredictiveStatus.UPDATE
         }
 
         scope.launch {
@@ -777,8 +802,7 @@ class NavigationController(
     private fun confirmPredictivePop(initialVelocity: Float = 0f) {
         scope.launch {
             val targetProgress = getEndProgress(ActionType.POP)
-
-            inPredictive = false
+            predictiveStatus += PredictiveStatus.CONFIRM
 
             if (!enablePredictiveMinValue) {
                 transitionProgress.animateTo(
@@ -824,6 +848,7 @@ class NavigationController(
     private fun cancelPredictivePop() {
         scope.launch {
             val targetProgress = getEndProgress(ActionType.PUSH)
+            predictiveStatus += PredictiveStatus.CANCEL
 
             if (!enablePredictiveMinValue) {
                 val initialVelocity = consumePredictiveVelocity()
@@ -840,7 +865,6 @@ class NavigationController(
             }
 
             resetTransitionState()
-            inPredictive = false
         }
     }
 
@@ -886,7 +910,7 @@ class NavigationController(
         effect: TransitionEffect = defaultTransitionEffect,
         enableMinValue : Boolean
     ) {
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val from = current()
 
             prePush(destination,launchMode,effect,null,from)
@@ -902,7 +926,7 @@ class NavigationController(
 
             resetPredictiveVelocity()
             enablePredictiveMinValue = enableMinValue
-            inPredictive = true
+            predictiveStatus += PredictiveStatus.START
             isTransitioning = true
         }
     }
@@ -933,8 +957,7 @@ class NavigationController(
     private fun confirmPredictivePush(initialVelocity: Float = 0f) {
         scope.launch {
             val targetProgress = getEndProgress(ActionType.PUSH)
-
-            inPredictive = false
+            predictiveStatus += PredictiveStatus.CONFIRM
 
             if (!enablePredictiveMinValue) {
                 transitionProgress.animateTo(
@@ -977,6 +1000,7 @@ class NavigationController(
     private fun cancelPredictivePush() {
         scope.launch {
             val targetProgress = getEndProgress(ActionType.POP)
+            predictiveStatus += PredictiveStatus.CANCEL
 
             if (!enablePredictiveMinValue) {
                 val initialVelocity = consumePredictiveVelocity()
@@ -994,7 +1018,6 @@ class NavigationController(
 
             removeAndPop()
             resetTransitionState()
-            inPredictive = false
         }
     }
 
@@ -1012,6 +1035,8 @@ class NavigationController(
     private fun resetTransitionState() {
         transitionEntry = null
         isTransitioning = false
+        predictiveStatus = emptySet()
+        isStartedWithPredictive = null
     }
 
 

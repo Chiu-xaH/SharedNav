@@ -1,4 +1,4 @@
-package com.xah.navigation.component
+package com.xah.navigation.component.helper
 
 import androidx.compose.runtime.Composable
 
